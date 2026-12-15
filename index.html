@@ -43,7 +43,7 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 const $=id=>document.getElementById(id);
 const FONT='Futura,"Futura PT",Jost,"Century Gothic",sans-serif';
 const R=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
-const DPR=Math.min(window.devicePixelRatio||1,1.6);
+const DPR=Math.min(window.devicePixelRatio||1,2);let RS=1;// render scale, adapted to the device
 R.setPixelRatio(1);document.body.prepend(R.domElement);
 const ov=document.createElement('canvas');ov.style.pointerEvents='none';R.domElement.after(ov);const ctx=ov.getContext('2d');
 const scene=new THREE.Scene();const FOG=new THREE.FogExp2(0x9a9a9a,0.0034);scene.fog=FOG;
@@ -246,7 +246,7 @@ gl_FragColor=vec4(mix(vec3(l),vec3(l)*vec3(1.08,.97,.80)+vec3(.02,.012,0.)*fade,
 const postScene=new THREE.Scene(),postCam=new THREE.Camera();postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),post));
 let W=1,H=1,baseFov=62;
 function resize(){W=innerWidth;H=innerHeight;R.setSize(W,H);cam.aspect=W/H;baseFov=W/H<1.2?70:54;cam.fov=baseFov;cam.updateProjectionMatrix();
-  const rw=Math.round(W*DPR*.8),rh=Math.round(H*DPR*.8);RT&&RT.dispose();RT=new THREE.WebGLRenderTarget(rw,rh,{depthBuffer:true});post.uniforms.tD.value=RT.texture;post.uniforms.res.value.set(rw,rh);
+  const rw=Math.round(W*DPR*RS),rh=Math.round(H*DPR*RS);RT&&RT.dispose();RT=R.capabilities.isWebGL2&&THREE.WebGLMultisampleRenderTarget?new THREE.WebGLMultisampleRenderTarget(rw,rh,{depthBuffer:true}):new THREE.WebGLRenderTarget(rw,rh,{depthBuffer:true});if(RT.samples!==undefined)RT.samples=4;post.uniforms.tD.value=RT.texture;post.uniforms.res.value.set(rw,rh);
   ov.width=W*DPR;ov.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
 addEventListener('resize',()=>{resize();readSA()});resize();readSA();
 
@@ -379,8 +379,10 @@ function drawTitle(dt){const wid=Math.min(W*.6,620);drawLogo(W/2,H*.27,wid,.95,0
   if(state==='over'){ctx.font=`500 18px ${FONT}`;ctx.fillStyle='rgba(239,230,210,.95)';ctx.fillText(`Saucer down  ·  Score ${G.score.toLocaleString('en')}  ·  Raiders ${G.kills}  ·  Best ${TIERS[G.best].n}`,W/2,H*.62)}
   ctx.textAlign='left'}
 
-let last=performance.now(),weaveT=0;
-function frame(now){requestAnimationFrame(frame);let dt=Math.min(.05,(now-last)/1000);last=now;stateT+=dt;
+let last=performance.now(),weaveT=0,ftAvg=16,ftN=0;
+function adapt(ms){if(state!=='play'&&state!=='title')return;ftAvg+=(ms-ftAvg)*.05;if(++ftN<90)return;ftN=0;
+  if(ftAvg>21&&RS>.6){RS=Math.max(.6,RS-.1);resize()}else if(ftAvg<14.5&&RS<1){RS=Math.min(1,RS+.1);resize()}}
+function frame(now){requestAnimationFrame(frame);adapt(now-last);let dt=Math.min(.05,(now-last)/1000);last=now;stateT+=dt;
   if(state==='load'||state==='tap'){drawGate();return}
   if(state==='intro'){drawIntro(dt);R.setRenderTarget(null);R.setClearColor(0x000000);R.clear();return}
   step(dt);render(dt)}
